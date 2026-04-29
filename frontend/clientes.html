@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
@@ -9,13 +9,13 @@
 <body>
 
 <aside id="sidebar">
-  <div class="logo"><span class="icon">🏪</span> TiendaGT</div>
+  <div class="logo"><span class="icon"></span> TiendaGT</div>
   <nav>
-    <a href="dashboard.html"><span class="nav-icon">🏠</span> Dashboard</a>
-    <a href="productos.html"><span class="nav-icon">📦</span> Inventario</a>
-    <a href="ventas.html">   <span class="nav-icon">🧾</span> Ventas</a>
-    <a href="clientes.html"  class="active"><span class="nav-icon">👥</span> Clientes</a>
-    <a href="reportes.html"> <span class="nav-icon">📊</span> Reportes</a>
+    <a href="dashboard.html"><span class="nav-icon"></span> Dashboard</a>
+    <a href="productos.html"><span class="nav-icon"></span> Inventario</a>
+    <a href="ventas.html">   <span class="nav-icon"></span> Ventas</a>
+    <a href="clientes.html"  class="active"><span class="nav-icon"></span> Clientes</a>
+    <a href="reportes.html"> <span class="nav-icon"></span> Reportes</a>
   </nav>
 </aside>
 
@@ -157,7 +157,7 @@
         <td>${c.direccion ? c.direccion.substring(0,40)+(c.direccion.length>40?'…':'') : '<span class="text-muted">—</span>'}</td>
         <td>${fmtFecha(c.fecha_registro)}</td>
         <td>
-          <button class="btn btn-sm btn-outline" onclick="openEdit(${c.id})">✏️ Editar</button>
+          <button class="btn btn-sm btn-outline" onclick="openEdit(${c.id})">Editar</button>
           <button class="btn btn-sm btn-danger"  onclick="eliminar(${c.id}, '${c.nombre.replace(/'/g,"\\'")}')">🗑️</button>
         </td>
       </tr>
