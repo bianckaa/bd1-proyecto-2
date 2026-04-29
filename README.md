@@ -2,7 +2,7 @@
 
 **Bases de Datos 1 (cc3088) — Universidad del Valle de Guatemala**
 
-> Estado: **completo** — BD + Backend + Frontend + Docker
+> 
 
 ---
 
@@ -56,7 +56,7 @@ docker compose down -v       # además borra el volumen de PostgreSQL
 
 ## Credenciales
 
-### Base de datos (fijas para la calificación)
+### Base de datos 
 | Parámetro | Valor |
 |---|---|
 | Host | `db` (dentro de Docker) / `localhost:5432` (local) |
@@ -116,43 +116,6 @@ bd1-proyecto-2/
     └── css/
         └── styles.css          ← sistema de diseño TiendaGT
 ```
-
----
-
-## Funcionalidades implementadas
-
-### Parte I — Diseño de base de datos (40 pts)
-- [x] Diagrama ER en ASCII al inicio de `db/init.sql`
-- [x] Modelo relacional en README (8 tablas, FKs, constraints)
-- [x] Normalización hasta 3FN documentada en README
-- [x] DDL completo: `SERIAL`, `FOREIGN KEY`, `NOT NULL`, `CHECK`, tipos correctos
-- [x] Seed con 25+ registros por tabla, datos guatemaltecos/centroamericanos
-- [x] 6 índices con justificación de uso
-
-### Parte II — SQL avanzado (50 pts)
-- [x] **Vista** `vista_inventario` — productos + categoría + proveedor
-- [x] **Vista** `vista_ventas_detallada` — reporte completo en una vista
-- [x] **JOIN múltiple** — reporte de ventas con 5 tablas
-- [x] **Subquery escalar** — productos con stock < promedio (`AVG`)
-- [x] **Subquery correlacionado** — clientes activos con `EXISTS`
-- [x] **GROUP BY + SUM** — ventas totales por mes con `DATE_TRUNC`
-- [x] **GROUP BY + HAVING** — categorías con más de N productos
-- [x] **CTE con WITH** — top 10 clientes por gasto total
-- [x] **Transacción explícita** — `BEGIN` / `SELECT FOR UPDATE` / `COMMIT` / `ROLLBACK`
-
-### Parte III — CRUD (30 pts)
-- [x] CRUD completo de Productos (con vista, búsqueda en cliente)
-- [x] CRUD completo de Clientes (con sección de activos subquery)
-- [x] CRUD de Categorías, Proveedores y Empleados
-
-### Parte IV — Auth + Funcionalidades avanzadas (20 pts)
-- [x] Login/logout con `express-session` y bcrypt
-- [x] Middleware `requireAuth` protege todas las mutaciones
-- [x] Exportar reporte de ventas a **CSV** (con BOM para Excel)
-- [x] Exportar top clientes a CSV (generado en el frontend)
-- [x] Error de ROLLBACK visible en la UI con caja roja y mensaje descriptivo
-
----
 
 ## Endpoints de la API
 
