@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TiendaGT — Ventas</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+
+<aside id="sidebar">
+  <div class="logo"><span class="icon">🏪</span> TiendaGT</div>
+  <nav>
+    <a href="dashboard.html"><span class="nav-icon">🏠</span> Dashboard</a>
+    <a href="productos.html"><span class="nav-icon">📦</span> Inventario</a>
+    <a href="ventas.html"    class="active"><span class="nav-icon">🧾</span> Ventas</a>
+    <a href="clientes.html"> <span class="nav-icon">👥</span> Clientes</a>
+    <a href="reportes.html"> <span class="nav-icon">📊</span> Reportes</a>
+  </nav>
+</aside>
+
+<div id="main">
+  <div id="topbar">
+    <h1>🧾 Registrar Venta</h1>
+    <div class="topbar-right">
+      <div class="user-avatar" id="userAvatar">?</div>
+      <span class="user-email" id="userEmail">—</span>
+      <button class="btn btn-sm btn-secondary" id="btnLogout">Cerrar sesión</button>
+    </div>
+  </div>
+
+  <div id="content">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:start;">
+
+      <!-- ====== FORMULARIO DE VENTA ====== -->
+      <div>
+        <div class="report-card green" style="margin-bottom:0;">
+          <div class="report-card-header">
+            <h3>Nueva Venta</h3>
+            <span class="badge badge-green">BEGIN / COMMIT / ROLLBACK</span>
+          </div>
+
+          <!-- Alerta de ROLLBACK -->
+          <div class="rollback-alert" id="rollbackAlert">
+            <strong>⚠️ Error — La venta NO fue registrada (ROLLBACK)</strong>
+            <p id="rollbackMsg"></p>
+          </div>
+
+          <form id="ventaForm">
+            <div class="form-row">
+              <div class="form-group">
+                <label for="cliente_id">Cliente *</label>
+                <select id="cliente_id" required>
+                  <option value="">Selecciona cliente...</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="empleado_id">Empleado *</label>
+                <select id="empleado_id" required>
+                  <option value="">Selecciona empleado...</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Lineas de productos -->
+            <div class="section-title" style="margin-top:8px;">
+              Productos
+              <button type="button" class="btn btn-sm btn-outline" id="btnAgregarLinea" style="margin-left:auto;">
+                + Agregar producto
+              </button>
+            </div>
+
+            <div id="lineasContainer"></div>
+
+            <div class="venta-total-row">
+              <span class="text-muted">Total:</span>
+              <span id="totalDisplay" style="color:var(--green);font-size:1.3rem;">Q 0.00</span>
+            </div>
+
+            <button type="submit" class="btn btn-success" id="btnRegistrar" style="width:100%;padding:13px;margin-top:4px;">
+              ✅ Registrar Venta
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <!-- ====== ULTIMAS VENTAS ====== -->
+      <div>
+        <div class="section-title">
+          <span>📋</span> Últimas ventas
+          <span class="badge badge-blue" style="margin-left:8px;">JOIN múltiple</span>
+        </div>
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Fecha</th>
+                <th>Cliente</th>
+                <th>Empleado</th>
+                <th>Total</th>
+                <th>Estado</th>
+              </tr>
+            </thead>
+            <tbody id="ventasBody">
+              <tr><td colspan="6" class="loading">Cargando...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast-container"></div>
+
+<script>
+  let productosData = [];
+  let lineaCounter  = 0;
+
+  function showToast(msg, type = 'success') {
+    const c = document.getElementById('toast-container');
+    const t = document.createElement('div');
+    t.className = `toast ${type}`;
+    t.textContent = (type === 'success' ? '✓ ' : '✗ ') + msg;
+    c.appendChild(t);
+    setTimeout(() => t.remove(), 4000);
+  }
+
+  async function checkAuth() {
+    const res = await fetch('/api/auth/me');
+    if (!res.ok) { window.location.href = '/index.html'; return null; }
+    return res.json();
+  }
+
+  // ---- Cargar selectores ----
+  async function loadSelects() {
+    const [clientes, empleados, productos] = await Promise.all([
+      fetch('/api/clientes').then(r => r.json()),
+      fetch('/api/empleados').then(r => r.json()),
+      fetch('/api/productos').then(r => r.json()),
+    ]);
+    productosData = productos;
+
+    const selCli = document.getElementById('cliente_id');
+    const selEmp = document.getElementById('empleado_id');
+    clientes.forEach(c => selCli.insertAdjacentHTML('beforeend', `<option value="${c.id}">${c.nombre}</option>`));
+    empleados.forEach(e => selEmp.insertAdjacentHTML('beforeend', `<option value="${e.id}">${e.nombre} (${e.cargo})</option>`));
+  }
+
+  // ---- Lineas de producto ----
+  function agregarLinea() {
+    lineaCounter++;
+    const id  = lineaCounter;
+    const div = document.createElement('div');
+    div.className = 'venta-linea';
+    div.id        = `linea-${id}`;
+    div.innerHTML = `
+      <div class="form-group" style="margin:0;">
+        <label style="font-size:0.8rem;">Producto</label>
+        <select id="prod-${id}" onchange="onProductoChange(${id})" required>
+          <option value="">Selecciona...</option>
+          ${productosData.map(p => `<option value="${p.id}" data-precio="${p.precio}" data-stock="${p.stock}">${p.producto} (stock: ${p.stock})</option>`).join('')}
+        </select>
+      </div>
+      <div class="form-group" style="margin:0;">
+        <label style="font-size:0.8rem;">Precio (Q)</label>
+        <input type="number" id="precio-${id}" step="0.01" min="0.01" readonly placeholder="0.00" style="background:#f9f9f9;" />
+      </div>
+      <div class="form-group" style="margin:0;">
+        <label style="font-size:0.8rem;">Cantidad</label>
+        <input type="number" id="cant-${id}" min="1" value="1" required oninput="calcTotal()" />
+      </div>
+      <button type="button" class="btn btn-sm btn-danger" onclick="quitarLinea(${id})" style="margin-bottom:2px;">✕</button>
+    `;
+    document.getElementById('lineasContainer').appendChild(div);
+    calcTotal();
+  }
+
+  function onProductoChange(id) {
+    const sel   = document.getElementById(`prod-${id}`);
+    const opt   = sel.selectedOptions[0];
+    const precio = opt ? opt.dataset.precio : '';
+    document.getElementById(`precio-${id}`).value = precio || '';
+    calcTotal();
+  }
+
+  function quitarLinea(id) {
+    document.getElementById(`linea-${id}`)?.remove();
+    calcTotal();
+  }
+
+  function calcTotal() {
+    let total = 0;
+    const lineas = document.querySelectorAll('[id^="linea-"]');
+    lineas.forEach(div => {
+      const idNum = div.id.replace('linea-', '');
+      const precio = parseFloat(document.getElementById(`precio-${idNum}`)?.value) || 0;
+      const cant   = parseInt(document.getElementById(`cant-${idNum}`)?.value)   || 0;
+      total += precio * cant;
+    });
+    document.getElementById('totalDisplay').textContent = 'Q ' + total.toFixed(2);
+  }
+
+  document.getElementById('btnAgregarLinea').addEventListener('click', agregarLinea);
+
+  // ---- Cargar tabla de ultimas ventas ----
+  async function loadVentas() {
+    try {
+      const res  = await fetch('/api/ventas');
+      const data = await res.json();
+      const tbody = document.getElementById('ventasBody');
+      if (!data.length) { tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted" style="padding:20px;">Sin ventas registradas.</td></tr>'; return; }
+      tbody.innerHTML = data.slice(0, 20).map(v => `
+        <tr>
+          <td><strong>#${v.venta_id}</strong></td>
+          <td>${new Date(v.fecha_venta).toLocaleDateString('es-GT')}</td>
+          <td>${v.cliente}</td>
+          <td>${v.empleado}</td>
+          <td><strong>Q ${Number(v.total).toFixed(2)}</strong></td>
+          <td><span class="badge-estado estado-${v.estado}">${v.estado}</span></td>
+        </tr>
+      `).join('');
+    } catch(_) {}
+  }
+
+  // ---- Registrar venta ----
+  document.getElementById('ventaForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+
+    const lineas  = document.querySelectorAll('[id^="linea-"]');
+    if (!lineas.length) { showToast('Agrega al menos un producto.', 'error'); return; }
+
+    const productos = [];
+    let valido = true;
+    lineas.forEach(div => {
+      const idNum = div.id.replace('linea-', '');
+      const producto_id    = document.getElementById(`prod-${idNum}`)?.value;
+      const precio_unitario= document.getElementById(`precio-${idNum}`)?.value;
+      const cantidad        = document.getElementById(`cant-${idNum}`)?.value;
+      if (!producto_id || !precio_unitario || !cantidad) { valido = false; return; }
+      productos.push({ producto_id: parseInt(producto_id), precio_unitario: parseFloat(precio_unitario), cantidad: parseInt(cantidad) });
+    });
+
+    if (!valido || !productos.length) { showToast('Completa todos los campos de los productos.', 'error'); return; }
+
+    const payload = {
+      cliente_id:  parseInt(document.getElementById('cliente_id').value),
+      empleado_id: parseInt(document.getElementById('empleado_id').value),
+      productos,
+    };
+
+    const btn = document.getElementById('btnRegistrar');
+    btn.disabled = true; btn.textContent = 'Procesando...';
+
+    // Ocultar alerta previa
+    document.getElementById('rollbackAlert').classList.remove('visible');
+
+    try {
+      const res  = await fetch('/api/ventas', {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify(payload),
+      });
+      const data = await res.json();
+
+      if (res.ok) {
+        showToast(`✅ Venta #${data.venta_id} registrada — Total: Q ${Number(data.total).toFixed(2)}`);
+        document.getElementById('ventaForm').reset();
+        document.getElementById('lineasContainer').innerHTML = '';
+        document.getElementById('totalDisplay').textContent = 'Q 0.00';
+        await loadVentas();
+      } else {
+        // Mostrar error de ROLLBACK
+        const alertBox = document.getElementById('rollbackAlert');
+        alertBox.classList.add('visible');
+        document.getElementById('rollbackMsg').textContent = data.error;
+        alertBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        showToast('Venta cancelada: ' + (data.error || 'Error'), 'error');
+      }
+    } catch(_) {
+      showToast('Error de conexión con el servidor.', 'error');
+    }
+    btn.disabled = false; btn.textContent = '✅ Registrar Venta';
+  });
+
+  document.getElementById('btnLogout').addEventListener('click', async () => {
+    await fetch('/api/auth/logout', { method: 'POST' });
+    window.location.href = '/index.html';
+  });
+
+  (async () => {
+    const user = await checkAuth();
+    if (!user) return;
+    document.getElementById('userEmail').textContent  = user.email;
+    document.getElementById('userAvatar').textContent = (user.nombre || user.email).charAt(0).toUpperCase();
+    await Promise.all([loadSelects(), loadVentas()]);
+    agregarLinea(); // Primera linea por defecto
+  })();
+</script>
+</body>
+</html>

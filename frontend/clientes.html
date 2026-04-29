@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TiendaGT — Clientes</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+
+<aside id="sidebar">
+  <div class="logo"><span class="icon">🏪</span> TiendaGT</div>
+  <nav>
+    <a href="dashboard.html"><span class="nav-icon">🏠</span> Dashboard</a>
+    <a href="productos.html"><span class="nav-icon">📦</span> Inventario</a>
+    <a href="ventas.html">   <span class="nav-icon">🧾</span> Ventas</a>
+    <a href="clientes.html"  class="active"><span class="nav-icon">👥</span> Clientes</a>
+    <a href="reportes.html"> <span class="nav-icon">📊</span> Reportes</a>
+  </nav>
+</aside>
+
+<div id="main">
+  <div id="topbar">
+    <h1>👥 Clientes</h1>
+    <div class="topbar-right">
+      <div class="user-avatar" id="userAvatar">?</div>
+      <span class="user-email" id="userEmail">—</span>
+      <button class="btn btn-sm btn-secondary" id="btnLogout">Cerrar sesión</button>
+    </div>
+  </div>
+
+  <div id="content">
+    <!-- Todos los clientes -->
+    <div class="page-toolbar">
+      <div class="search-bar">
+        <input type="text" id="searchInput" placeholder="🔍  Buscar cliente..." />
+      </div>
+      <button class="btn btn-primary" id="btnNuevo">+ Nuevo Cliente</button>
+    </div>
+
+    <div class="table-wrapper">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Nombre</th>
+            <th>Email</th>
+            <th>Teléfono</th>
+            <th>Dirección</th>
+            <th>Registrado</th>
+            <th>Acciones</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody">
+          <tr><td colspan="7" class="loading">Cargando clientes...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Clientes activos (subquery EXISTS) -->
+    <div class="section-title mt-24">
+      <span>🔍</span> Clientes activos
+      <span class="badge badge-purple" style="margin-left:8px;">Subquery EXISTS</span>
+    </div>
+    <p class="text-muted" style="margin:0 0 14px;">Clientes que han realizado al menos una compra completada.</p>
+
+    <div class="table-wrapper">
+      <table>
+        <thead>
+          <tr>
+            <th>Nombre</th>
+            <th>Email</th>
+            <th>Teléfono</th>
+            <th>Compras completadas</th>
+          </tr>
+        </thead>
+        <tbody id="activosBody">
+          <tr><td colspan="4" class="loading">Cargando...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MODAL ============ -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 id="modalTitle">Nuevo Cliente</h2>
+      <button class="modal-close" id="btnCloseModal">✕</button>
+    </div>
+    <form id="clienteForm">
+      <input type="hidden" id="clienteId" />
+      <div class="form-group">
+        <label for="nombre">Nombre completo *</label>
+        <input type="text" id="nombre" required placeholder="Ej. Maria Fernanda Lopez" />
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label for="email">Email</label>
+          <input type="email" id="email" placeholder="cliente@email.com" />
+        </div>
+        <div class="form-group">
+          <label for="telefono">Teléfono</label>
+          <input type="text" id="telefono" placeholder="+502 5xxx-xxxx" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="direccion">Dirección</label>
+        <input type="text" id="direccion" placeholder="Calle, zona, ciudad" />
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="btnCancelar">Cancelar</button>
+        <button type="submit" class="btn btn-primary" id="btnGuardar">Guardar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="toast-container"></div>
+
+<script>
+  let clientes = [];
+
+  function showToast(msg, type = 'success') {
+    const c = document.getElementById('toast-container');
+    const t = document.createElement('div');
+    t.className = `toast ${type}`;
+    t.textContent = (type === 'success' ? '✓ ' : '✗ ') + msg;
+    c.appendChild(t);
+    setTimeout(() => t.remove(), 4000);
+  }
+
+  function fmtFecha(d) {
+    if (!d) return '—';
+    return new Date(d).toLocaleDateString('es-GT', { year:'numeric', month:'short', day:'2-digit' });
+  }
+
+  async function checkAuth() {
+    const res = await fetch('/api/auth/me');
+    if (!res.ok) { window.location.href = '/index.html'; return null; }
+    return res.json();
+  }
+
+  function renderTabla(data) {
+    const tbody = document.getElementById('tableBody');
+    if (!data.length) {
+      tbody.innerHTML = '<tr><td colspan="7"><div class="empty-state"><div class="empty-icon">👤</div><p>Sin clientes registrados.</p></div></td></tr>';
+      return;
+    }
+    tbody.innerHTML = data.map(c => `
+      <tr>
+        <td>${c.id}</td>
+        <td><strong>${c.nombre}</strong></td>
+        <td>${c.email || '<span class="text-muted">—</span>'}</td>
+        <td>${c.telefono || '<span class="text-muted">—</span>'}</td>
+        <td>${c.direccion ? c.direccion.substring(0,40)+(c.direccion.length>40?'…':'') : '<span class="text-muted">—</span>'}</td>
+        <td>${fmtFecha(c.fecha_registro)}</td>
+        <td>
+          <button class="btn btn-sm btn-outline" onclick="openEdit(${c.id})">✏️ Editar</button>
+          <button class="btn btn-sm btn-danger"  onclick="eliminar(${c.id}, '${c.nombre.replace(/'/g,"\\'")}')">🗑️</button>
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  async function loadClientes() {
+    try {
+      const res = await fetch('/api/clientes');
+      clientes  = await res.json();
+      renderTabla(clientes);
+    } catch(_) { showToast('Error al cargar clientes.', 'error'); }
+  }
+
+  async function loadActivos() {
+    try {
+      const res  = await fetch('/api/clientes/activos');
+      const data = await res.json();
+      const tbody = document.getElementById('activosBody');
+      if (!data.length) {
+        tbody.innerHTML = '<tr><td colspan="4"><div class="empty-state"><p>No hay clientes con compras.</p></div></td></tr>';
+        return;
+      }
+      tbody.innerHTML = data.map(c => `
+        <tr>
+          <td><strong>${c.nombre}</strong></td>
+          <td>${c.email || '—'}</td>
+          <td>${c.telefono || '—'}</td>
+          <td><span class="badge badge-green">${c.total_compras} compra(s)</span></td>
+        </tr>
+      `).join('');
+    } catch(_) {}
+  }
+
+  // Búsqueda en tiempo real
+  document.getElementById('searchInput').addEventListener('input', function() {
+    const q = this.value.toLowerCase();
+    renderTabla(clientes.filter(c =>
+      c.nombre.toLowerCase().includes(q) ||
+      (c.email||'').toLowerCase().includes(q) ||
+      (c.telefono||'').includes(q)
+    ));
+  });
+
+  // ---- Modal ----
+  function openModal(titulo) {
+    document.getElementById('modalTitle').textContent = titulo;
+    document.getElementById('modalOverlay').classList.add('active');
+  }
+  function closeModal() {
+    document.getElementById('modalOverlay').classList.remove('active');
+    document.getElementById('clienteForm').reset();
+    document.getElementById('clienteId').value = '';
+  }
+  document.getElementById('btnNuevo').addEventListener('click',    () => openModal('Nuevo Cliente'));
+  document.getElementById('btnCloseModal').addEventListener('click', closeModal);
+  document.getElementById('btnCancelar').addEventListener('click',   closeModal);
+  document.getElementById('modalOverlay').addEventListener('click', e => { if (e.target === e.currentTarget) closeModal(); });
+
+  async function openEdit(id) {
+    openModal('Editar Cliente');
+    const res = await fetch(`/api/clientes/${id}`);
+    const c   = await res.json();
+    document.getElementById('clienteId').value  = c.id;
+    document.getElementById('nombre').value     = c.nombre;
+    document.getElementById('email').value      = c.email || '';
+    document.getElementById('telefono').value   = c.telefono || '';
+    document.getElementById('direccion').value  = c.direccion || '';
+  }
+
+  document.getElementById('clienteForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id      = document.getElementById('clienteId').value;
+    const payload = {
+      nombre:    document.getElementById('nombre').value,
+      email:     document.getElementById('email').value,
+      telefono:  document.getElementById('telefono').value,
+      direccion: document.getElementById('direccion').value,
+    };
+    const btn = document.getElementById('btnGuardar');
+    btn.disabled = true; btn.textContent = 'Guardando...';
+    try {
+      const res  = await fetch(id ? `/api/clientes/${id}` : '/api/clientes', {
+        method:  id ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (res.ok) { showToast(id ? 'Cliente actualizado.' : 'Cliente registrado.'); closeModal(); await loadClientes(); await loadActivos(); }
+      else showToast(data.error || 'Error al guardar.', 'error');
+    } catch(_) { showToast('Error de conexión.', 'error'); }
+    btn.disabled = false; btn.textContent = 'Guardar';
+  });
+
+  async function eliminar(id, nombre) {
+    if (!confirm(`¿Eliminar al cliente "${nombre}"?`)) return;
+    try {
+      const res  = await fetch(`/api/clientes/${id}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (res.ok) { showToast('Cliente eliminado.'); await loadClientes(); await loadActivos(); }
+      else showToast(data.error || 'No se pudo eliminar.', 'error');
+    } catch(_) { showToast('Error de conexión.', 'error'); }
+  }
+
+  document.getElementById('btnLogout').addEventListener('click', async () => {
+    await fetch('/api/auth/logout', { method: 'POST' });
+    window.location.href = '/index.html';
+  });
+
+  (async () => {
+    const user = await checkAuth();
+    if (!user) return;
+    document.getElementById('userEmail').textContent  = user.email;
+    document.getElementById('userAvatar').textContent = (user.nombre || user.email).charAt(0).toUpperCase();
+    await Promise.all([loadClientes(), loadActivos()]);
+  })();
+</script>
+</body>
+</html>

@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TiendaGT — Reportes</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+
+<aside id="sidebar">
+  <div class="logo"><span class="icon">🏪</span> TiendaGT</div>
+  <nav>
+    <a href="dashboard.html"><span class="nav-icon">🏠</span> Dashboard</a>
+    <a href="productos.html"><span class="nav-icon">📦</span> Inventario</a>
+    <a href="ventas.html">   <span class="nav-icon">🧾</span> Ventas</a>
+    <a href="clientes.html"> <span class="nav-icon">👥</span> Clientes</a>
+    <a href="reportes.html"  class="active"><span class="nav-icon">📊</span> Reportes</a>
+  </nav>
+</aside>
+
+<div id="main">
+  <div id="topbar">
+    <h1>📊 Reportes</h1>
+    <div class="topbar-right">
+      <div class="user-avatar" id="userAvatar">?</div>
+      <span class="user-email" id="userEmail">—</span>
+      <button class="btn btn-sm btn-secondary" id="btnLogout">Cerrar sesión</button>
+    </div>
+  </div>
+
+  <div id="content">
+
+    <!-- Fila superior: Ventas por mes + Top clientes -->
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:24px;">
+
+      <!-- ===== Ventas por mes (GROUP BY + SUM) ===== -->
+      <div class="report-card blue">
+        <div class="report-card-header">
+          <h3>📅 Ventas por Mes</h3>
+          <span class="badge badge-blue">GROUP BY + SUM</span>
+        </div>
+        <div id="ventasMesContainer" class="loading">Cargando...</div>
+      </div>
+
+      <!-- ===== Top 10 clientes (CTE WITH) ===== -->
+      <div class="report-card purple">
+        <div class="report-card-header">
+          <h3>🏆 Top 10 Clientes</h3>
+          <div>
+            <span class="badge badge-purple">CTE (WITH)</span>
+            <button class="btn btn-sm btn-primary" id="btnExportTopClientes" style="margin-left:8px;">Exportar CSV</button>
+          </div>
+        </div>
+        <div class="table-wrapper">
+          <table>
+            <thead><tr><th>Nombre</th><th>Compras</th><th>Total gastado</th></tr></thead>
+            <tbody id="topClientesBody"><tr><td colspan="3" class="loading">Cargando...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== Reporte detallado de ventas (JOIN múltiple) ===== -->
+    <div class="report-card green">
+      <div class="report-card-header">
+        <h3>📋 Reporte Detallado de Ventas</h3>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <span class="badge badge-green">JOIN múltiple</span>
+          <button class="btn btn-sm btn-success" id="btnExportCSV">⬇️ Exportar CSV</button>
+        </div>
+      </div>
+      <div class="table-wrapper" style="max-height:360px;overflow-y:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Venta ID</th>
+              <th>Fecha</th>
+              <th>Cliente</th>
+              <th>Empleado</th>
+              <th>Producto</th>
+              <th>Categoría</th>
+              <th>Cantidad</th>
+              <th>Precio</th>
+              <th>Subtotal</th>
+            </tr>
+          </thead>
+          <tbody id="ventasDetBody"><tr><td colspan="9" class="loading">Cargando...</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Fila inferior: Stock bajo + Productos por categoría -->
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;">
+
+      <!-- ===== Productos con stock bajo (subquery) ===== -->
+      <div class="report-card red">
+        <div class="report-card-header">
+          <h3>⚠️ Productos con Stock Bajo</h3>
+          <span class="badge badge-red">Subquery scalar</span>
+        </div>
+        <div class="table-wrapper">
+          <table>
+            <thead><tr><th>Producto</th><th>Stock actual</th><th>Stock promedio</th></tr></thead>
+            <tbody id="stockBajoBody"><tr><td colspan="3" class="loading">Cargando...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ===== Productos por categoría (GROUP BY + HAVING) ===== -->
+      <div class="report-card orange">
+        <div class="report-card-header">
+          <h3>🗂️ Productos por Categoría</h3>
+          <span class="badge badge-orange">GROUP BY + HAVING</span>
+        </div>
+        <div class="table-wrapper">
+          <table>
+            <thead><tr><th>Categoría</th><th>Productos</th></tr></thead>
+            <tbody id="catBody"><tr><td colspan="2" class="loading">Cargando...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div id="toast-container"></div>
+
+<script>
+  function showToast(msg, type = 'success') {
+    const c = document.getElementById('toast-container');
+    const t = document.createElement('div');
+    t.className = `toast ${type}`;
+    t.textContent = (type === 'success' ? '✓ ' : '✗ ') + msg;
+    c.appendChild(t);
+    setTimeout(() => t.remove(), 4000);
+  }
+
+  async function checkAuth() {
+    const res = await fetch('/api/auth/me');
+    if (!res.ok) { window.location.href = '/index.html'; return null; }
+    return res.json();
+  }
+
+  // ---- Ventas por mes (bar chart manual en CSS) ----
+  async function loadVentasMes() {
+    const res  = await fetch('/api/reportes/ventas-por-mes');
+    const data = await res.json();
+    const container = document.getElementById('ventasMesContainer');
+    if (!data.length) { container.innerHTML = '<p class="text-muted">Sin datos.</p>'; return; }
+
+    const maxTotal = Math.max(...data.map(r => parseFloat(r.total_mes)));
+
+    container.innerHTML = `
+      <div style="margin-bottom:12px;">
+        ${data.slice(0,6).map(r => {
+          const pct = Math.round((parseFloat(r.total_mes) / maxTotal) * 100);
+          return `
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
+              <span style="width:72px;font-size:0.78rem;color:var(--muted);text-align:right;flex-shrink:0;">${r.mes_label}</span>
+              <div style="flex:1;background:#F0F4FF;border-radius:4px;height:22px;overflow:hidden;">
+                <div style="width:${pct}%;background:var(--blue);height:100%;border-radius:4px;transition:width 0.5s;"></div>
+              </div>
+              <span style="width:90px;font-size:0.8rem;font-weight:700;color:var(--text);flex-shrink:0;">Q ${Number(r.total_mes).toLocaleString('es-GT')}</span>
+            </div>
+          `;
+        }).join('')}
+      </div>
+      <div class="table-wrapper">
+        <table>
+          <thead><tr><th>Mes</th><th>Ventas</th><th>Total</th><th>Ticket prom.</th></tr></thead>
+          <tbody>
+            ${data.map(r => `
+              <tr>
+                <td>${r.mes_label}</td>
+                <td>${r.num_ventas}</td>
+                <td>Q ${Number(r.total_mes).toFixed(2)}</td>
+                <td>Q ${Number(r.ticket_promedio).toFixed(2)}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  // ---- Top clientes ----
+  async function loadTopClientes() {
+    const res  = await fetch('/api/reportes/top-clientes');
+    const data = await res.json();
+    const tbody = document.getElementById('topClientesBody');
+    if (!data.length) { tbody.innerHTML = '<tr><td colspan="3" class="text-muted text-center">Sin datos.</td></tr>'; return; }
+    tbody.innerHTML = data.map((c, i) => `
+      <tr>
+        <td>
+          ${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i+1}.`}
+          <strong>${c.nombre}</strong>
+          <span class="badge badge-purple" style="margin-left:6px;font-size:0.68rem;">CTE (WITH)</span>
+        </td>
+        <td>${c.num_compras}</td>
+        <td>Q ${Number(c.total_gastado).toFixed(2)}</td>
+      </tr>
+    `).join('');
+  }
+
+  // ---- Ventas detalladas ----
+  async function loadVentasDetalladas() {
+    const res  = await fetch('/api/reportes/ventas-detalladas');
+    const data = await res.json();
+    const tbody = document.getElementById('ventasDetBody');
+    if (!data.length) { tbody.innerHTML = '<tr><td colspan="9" class="text-muted text-center">Sin datos.</td></tr>'; return; }
+    tbody.innerHTML = data.map(r => `
+      <tr>
+        <td>#${r.venta_id}</td>
+        <td>${r.fecha}</td>
+        <td>${r.cliente}</td>
+        <td>${r.empleado}</td>
+        <td>${r.producto}</td>
+        <td><span class="badge badge-blue" style="font-size:0.7rem;">${r.categoria}</span></td>
+        <td>${r.cantidad}</td>
+        <td>Q ${Number(r.precio_unitario).toFixed(2)}</td>
+        <td><strong>Q ${Number(r.subtotal).toFixed(2)}</strong></td>
+      </tr>
+    `).join('');
+  }
+
+  // ---- Stock bajo ----
+  async function loadStockBajo() {
+    const res  = await fetch('/api/productos/stock-bajo');
+    const data = await res.json();
+    const tbody = document.getElementById('stockBajoBody');
+    if (!data.length) { tbody.innerHTML = '<tr><td colspan="3" class="text-muted text-center">Todos los productos tienen stock saludable.</td></tr>'; return; }
+    tbody.innerHTML = data.map(p => {
+      const critico = p.stock < 5;
+      return `
+        <tr>
+          <td>${critico ? '⚠️ ' : ''}<strong ${critico ? 'class="stock-bajo"' : ''}>${p.nombre}</strong></td>
+          <td ${critico ? 'class="stock-bajo"' : ''}>${p.stock}</td>
+          <td>${Number(p.stock_promedio).toFixed(0)}</td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  // ---- Productos por categoría ----
+  async function loadCategorias() {
+    const res  = await fetch('/api/reportes/productos-por-categoria');
+    const data = await res.json();
+    const tbody = document.getElementById('catBody');
+    if (!data.length) { tbody.innerHTML = '<tr><td colspan="2" class="text-muted text-center">Sin datos.</td></tr>'; return; }
+    tbody.innerHTML = data.map(c => `
+      <tr>
+        <td>${c.categoria}</td>
+        <td><span class="badge badge-orange">${c.total_productos} productos</span></td>
+      </tr>
+    `).join('');
+  }
+
+  // ---- Exportar CSV de ventas detalladas ----
+  document.getElementById('btnExportCSV').addEventListener('click', () => {
+    window.location.href = '/api/reportes/ventas-detalladas/csv';
+  });
+
+  // ---- Exportar top clientes (generado en cliente) ----
+  document.getElementById('btnExportTopClientes').addEventListener('click', async () => {
+    const res  = await fetch('/api/reportes/top-clientes');
+    const data = await res.json();
+    if (!data.length) { showToast('Sin datos para exportar.', 'error'); return; }
+    const header = 'Nombre,Email,Compras,Total Gastado\n';
+    const rows   = data.map(c => `"${c.nombre}","${c.email||''}",${c.num_compras},${c.total_gastado}`).join('\n');
+    const blob   = new Blob(['﻿' + header + rows], { type: 'text/csv;charset=utf-8;' });
+    const url    = URL.createObjectURL(blob);
+    const a      = document.createElement('a');
+    a.href = url; a.download = 'top_clientes.csv'; a.click();
+    URL.revokeObjectURL(url);
+    showToast('Archivo descargado.');
+  });
+
+  // ---- Logout ----
+  document.getElementById('btnLogout').addEventListener('click', async () => {
+    await fetch('/api/auth/logout', { method: 'POST' });
+    window.location.href = '/index.html';
+  });
+
+  // ---- Init ----
+  (async () => {
+    const user = await checkAuth();
+    if (!user) return;
+    document.getElementById('userEmail').textContent  = user.email;
+    document.getElementById('userAvatar').textContent = (user.nombre || user.email).charAt(0).toUpperCase();
+    await Promise.all([
+      loadVentasMes(),
+      loadTopClientes(),
+      loadVentasDetalladas(),
+      loadStockBajo(),
+      loadCategorias(),
+    ]);
+  })();
+</script>
+</body>
+</html>

@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TiendaGT — Dashboard</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+
+<!-- ===================== SIDEBAR ===================== -->
+<aside id="sidebar">
+  <div class="logo"><span class="icon">🏪</span> TiendaGT</div>
+  <nav>
+    <a href="dashboard.html"  class="active"><span class="nav-icon">🏠</span> Dashboard</a>
+    <a href="productos.html"><span class="nav-icon">📦</span> Inventario</a>
+    <a href="ventas.html">   <span class="nav-icon">🧾</span> Ventas</a>
+    <a href="clientes.html"> <span class="nav-icon">👥</span> Clientes</a>
+    <a href="reportes.html"> <span class="nav-icon">📊</span> Reportes</a>
+  </nav>
+</aside>
+
+<!-- ===================== MAIN ===================== -->
+<div id="main">
+  <div id="topbar">
+    <h1>Dashboard</h1>
+    <div class="topbar-right">
+      <div class="user-avatar" id="userAvatar">?</div>
+      <span class="user-email" id="userEmail">—</span>
+      <button class="btn btn-sm btn-secondary" id="btnLogout">Cerrar sesión</button>
+    </div>
+  </div>
+
+  <div id="content">
+
+    <!-- Stat cards -->
+    <div class="stats-grid" id="statsGrid">
+      <a href="productos.html" class="stat-card">
+        <div class="stat-icon icon-blue">📦</div>
+        <div>
+          <div class="stat-value" id="totalProductos">—</div>
+          <div class="stat-label">Productos en inventario</div>
+        </div>
+      </a>
+      <a href="clientes.html" class="stat-card">
+        <div class="stat-icon icon-purple">👥</div>
+        <div>
+          <div class="stat-value" id="totalClientes">—</div>
+          <div class="stat-label">Clientes registrados</div>
+        </div>
+      </a>
+      <a href="ventas.html" class="stat-card">
+        <div class="stat-icon icon-green">🧾</div>
+        <div>
+          <div class="stat-value" id="totalVentas">—</div>
+          <div class="stat-label">Ventas registradas</div>
+        </div>
+      </a>
+      <a href="reportes.html" class="stat-card">
+        <div class="stat-icon icon-red">⚠️</div>
+        <div>
+          <div class="stat-value" id="stockBajo">—</div>
+          <div class="stat-label">Productos con stock bajo</div>
+        </div>
+      </a>
+    </div>
+
+    <!-- Accesos rapidos -->
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px;margin-top:8px;">
+      <div class="report-card blue" style="cursor:pointer;" onclick="location.href='productos.html'">
+        <div class="report-card-header">
+          <h3>📦 Gestión de Inventario</h3>
+          <span class="badge badge-blue">CRUD</span>
+        </div>
+        <p class="text-muted mb-0">Crear, editar y eliminar productos. Controla el stock y los proveedores.</p>
+      </div>
+      <div class="report-card green" style="cursor:pointer;" onclick="location.href='ventas.html'">
+        <div class="report-card-header">
+          <h3>🧾 Registrar Venta</h3>
+          <span class="badge badge-green">Transacción</span>
+        </div>
+        <p class="text-muted mb-0">Registra ventas con transacción BEGIN/COMMIT. Stock se descuenta automáticamente.</p>
+      </div>
+      <div class="report-card purple" style="cursor:pointer;" onclick="location.href='clientes.html'">
+        <div class="report-card-header">
+          <h3>👥 Clientes</h3>
+          <span class="badge badge-purple">CRUD + Subquery</span>
+        </div>
+        <p class="text-muted mb-0">Gestiona clientes y visualiza quiénes han comprado (subquery EXISTS).</p>
+      </div>
+      <div class="report-card orange" style="cursor:pointer;" onclick="location.href='reportes.html'">
+        <div class="report-card-header">
+          <h3>📊 Reportes</h3>
+          <span class="badge badge-orange">SQL Avanzado</span>
+        </div>
+        <p class="text-muted mb-0">Reportes con JOIN, GROUP BY, CTE, subqueries y exportación CSV.</p>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Toast container -->
+<div id="toast-container"></div>
+
+<script>
+  // ---- Funciones utilitarias ----
+  function showToast(msg, type = 'success') {
+    const c = document.getElementById('toast-container');
+    const t = document.createElement('div');
+    t.className = `toast ${type}`;
+    t.textContent = (type === 'success' ? '✓ ' : '✗ ') + msg;
+    c.appendChild(t);
+    setTimeout(() => t.remove(), 4000);
+  }
+
+  // ---- Verificar sesion ----
+  async function checkAuth() {
+    const res = await fetch('/api/auth/me');
+    if (!res.ok) { window.location.href = '/index.html'; return null; }
+    return res.json();
+  }
+
+  // ---- Cargar datos del dashboard ----
+  async function loadStats() {
+    try {
+      const [prods, clientes, ventas, bajo] = await Promise.all([
+        fetch('/api/productos').then(r => r.json()),
+        fetch('/api/clientes').then(r => r.json()),
+        fetch('/api/ventas').then(r => r.json()),
+        fetch('/api/productos/stock-bajo').then(r => r.json()),
+      ]);
+      document.getElementById('totalProductos').textContent = Array.isArray(prods)   ? prods.length   : '—';
+      document.getElementById('totalClientes').textContent  = Array.isArray(clientes) ? clientes.length: '—';
+      document.getElementById('totalVentas').textContent    = Array.isArray(ventas)   ? ventas.length  : '—';
+      document.getElementById('stockBajo').textContent      = Array.isArray(bajo)     ? bajo.length    : '—';
+    } catch(e) { console.error(e); }
+  }
+
+  // ---- Logout ----
+  document.getElementById('btnLogout').addEventListener('click', async () => {
+    await fetch('/api/auth/logout', { method: 'POST' });
+    window.location.href = '/index.html';
+  });
+
+  // ---- Inicializar ----
+  (async () => {
+    const user = await checkAuth();
+    if (!user) return;
+    document.getElementById('userEmail').textContent  = user.email;
+    document.getElementById('userAvatar').textContent = (user.nombre || user.email).charAt(0).toUpperCase();
+    await loadStats();
+  })();
+</script>
+</body>
+</html>
