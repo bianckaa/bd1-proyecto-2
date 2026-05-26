@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TiendaGT — Stock</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+
+<aside id="sidebar">
+  <div class="logo"><span class="icon"></span> TiendaGT</div>
+  <nav>
+    <a href="dashboard.html"><span class="nav-icon"></span> Dashboard</a>
+    <a href="productos.html"><span class="nav-icon"></span> Inventario</a>
+    <a href="stock.html"     class="active"><span class="nav-icon"></span> Stock</a>
+    <a href="ventas.html">   <span class="nav-icon"></span> Ventas</a>
+    <a href="clientes.html"> <span class="nav-icon"></span> Clientes</a>
+    <a href="empleados.html"><span class="nav-icon"></span> Empleados</a>
+    <a href="reportes.html"> <span class="nav-icon"></span> Reportes</a>
+    <a href="usuarios.html"> <span class="nav-icon"></span> Usuarios</a>
+  </nav>
+</aside>
+
+<div id="main">
+  <div id="topbar">
+    <h1>📦 Gestión de Stock</h1>
+    <div class="topbar-right">
+      <div class="user-avatar" id="userAvatar">?</div>
+      <span class="user-email" id="userEmail">—</span>
+      <button class="btn btn-sm btn-secondary" id="btnLogout">Cerrar sesión</button>
+    </div>
+  </div>
+
+  <div id="content">
+    <div class="card">
+      <p class="text-muted" style="margin:0 0 12px;">
+        Cada cambio invoca <code>sp_actualizar_stock</code> y queda registrado en <code>log_stock</code>.
+      </p>
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>ID</th><th>Producto</th><th>Categoría</th>
+            <th>Stock actual</th><th>Cantidad</th><th>Operación</th><th></th>
+          </tr>
+        </thead>
+        <tbody id="tbody"><tr><td colspan="7" class="text-center text-muted">Cargando…</td></tr></tbody>
+      </table>
+    </div>
+
+    <div class="card" style="margin-top:24px;">
+      <h3 style="margin-top:0;">📜 Últimos movimientos (log_stock)</h3>
+      <table class="data-table">
+        <thead><tr><th>Fecha</th><th>Producto</th><th>Operación</th><th>Cantidad</th><th>Stock final</th></tr></thead>
+        <tbody id="tbodyLog"><tr><td colspan="5" class="text-center text-muted">—</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div id="toast-container"></div>
+
+<script src="js/auth.js"></script>
+<script>
+  function toast(msg, type='success') {
+    const c = document.getElementById('toast-container');
+    const t = document.createElement('div');
+    t.className = `toast ${type}`;
+    t.textContent = (type==='success'?'✓ ':'✗ ') + msg;
+    c.appendChild(t); setTimeout(()=>t.remove(),4000);
+  }
+
+  async function load() {
+    const r = await fetch('/api/stock');
+    const data = await r.json();
+    const tb = document.getElementById('tbody');
+    if (!Array.isArray(data) || !data.length) {
+      tb.innerHTML = `<tr><td colspan="7" class="text-center text-muted">Sin datos.</td></tr>`;
+      return;
+    }
+    tb.innerHTML = data.map(p => `
+      <tr>
+        <td>${p.id}</td>
+        <td>${p.producto}</td>
+        <td>${p.categoria || '—'}</td>
+        <td><strong>${p.stock}</strong></td>
+        <td><input type="number" min="1" id="c_${p.id}" value="1" style="width:80px;"></td>
+        <td>
+          <select id="op_${p.id}">
+            <option value="ENTRADA">ENTRADA</option>
+            <option value="SALIDA">SALIDA</option>
+          </select>
+        </td>
+        <td><button class="btn btn-primary btn-sm" onclick="movimiento(${p.id})">Aplicar</button></td>
+      </tr>`).join('');
+  }
+
+  async function movimiento(id) {
+    const cantidad  = Number(document.getElementById('c_'  + id).value);
+    const operacion = document.getElementById('op_' + id).value;
+    const r = await fetch('/api/stock/movimiento', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ producto_id: id, cantidad, operacion }),
+    });
+    const d = await r.json();
+    if (r.ok) { toast(`${operacion} aplicada. Stock: ${d.stock_nuevo}`); load(); loadLog(); }
+    else      { toast(d.error || 'Error al aplicar.', 'error'); }
+  }
+
+  async function loadLog() {
+    try {
+      const r = await fetch('/api/stock/log');
+      const data = await r.json();
+      const tb = document.getElementById('tbodyLog');
+      if (!Array.isArray(data) || !data.length) {
+        tb.innerHTML = `<tr><td colspan="5" class="text-center text-muted">Sin movimientos.</td></tr>`;
+        return;
+      }
+      tb.innerHTML = data.map(m => `
+        <tr>
+          <td>${new Date(m.fecha).toLocaleString()}</td>
+          <td>${m.producto}</td>
+          <td><span class="badge ${m.operacion === 'ENTRADA' ? 'badge-green' : 'badge-orange'}">${m.operacion}</span></td>
+          <td>${m.cantidad}</td>
+          <td><strong>${m.stock_resultante}</strong></td>
+        </tr>`).join('');
+    } catch (e) { /* swallow */ }
+  }
+
+  (async () => {
+    const user = await Auth.bootstrap('stock.html');
+    if (!user) return;
+    await Promise.all([load(), loadLog()]);
+  })();
+</script>
+</body>
+</html>

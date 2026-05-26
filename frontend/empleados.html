@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TiendaGT — Empleados</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+
+<aside id="sidebar">
+  <div class="logo"><span class="icon"></span> TiendaGT</div>
+  <nav>
+    <a href="dashboard.html"><span class="nav-icon"></span> Dashboard</a>
+    <a href="productos.html"><span class="nav-icon"></span> Inventario</a>
+    <a href="stock.html">    <span class="nav-icon"></span> Stock</a>
+    <a href="ventas.html">   <span class="nav-icon"></span> Ventas</a>
+    <a href="clientes.html"> <span class="nav-icon"></span> Clientes</a>
+    <a href="empleados.html" class="active"><span class="nav-icon"></span> Empleados</a>
+    <a href="reportes.html"> <span class="nav-icon"></span> Reportes</a>
+    <a href="usuarios.html"> <span class="nav-icon"></span> Usuarios</a>
+  </nav>
+</aside>
+
+<div id="main">
+  <div id="topbar">
+    <h1>👔 Empleados</h1>
+    <div class="topbar-right">
+      <div class="user-avatar" id="userAvatar">?</div>
+      <span class="user-email" id="userEmail">—</span>
+      <button class="btn btn-sm btn-secondary" id="btnLogout">Cerrar sesión</button>
+    </div>
+  </div>
+
+  <div id="content">
+    <div class="card">
+      <table class="data-table">
+        <thead>
+          <tr><th>ID</th><th>Nombre</th><th>Cargo</th><th>Email</th><th>Telefono</th><th>Contratacion</th></tr>
+        </thead>
+        <tbody id="tbody"><tr><td colspan="6" class="text-center text-muted">Cargando…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script src="js/auth.js"></script>
+<script>
+  async function load() {
+    const r = await fetch('/api/empleados');
+    const data = await r.json();
+    const tb = document.getElementById('tbody');
+    if (!Array.isArray(data) || !data.length) {
+      tb.innerHTML = `<tr><td colspan="6" class="text-center text-muted">Sin empleados.</td></tr>`;
+      return;
+    }
+    tb.innerHTML = data.map(e => `
+      <tr>
+        <td>${e.id}</td>
+        <td><strong>${e.nombre}</strong></td>
+        <td>${e.cargo || '—'}</td>
+        <td>${e.email || '—'}</td>
+        <td>${e.telefono || '—'}</td>
+        <td>${e.fecha_contratacion ? e.fecha_contratacion.slice(0,10) : '—'}</td>
+      </tr>`).join('');
+  }
+
+  (async () => {
+    const user = await Auth.bootstrap('empleados.html');
+    if (!user) return;
+    await load();
+  })();
+</script>
+</body>
+</html>
