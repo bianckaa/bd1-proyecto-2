@@ -1,7 +1,33 @@
 const express         = require('express');
 const pool            = require('../db');
+const { sequelize }   = require('../models');
 const { requireAuth } = require('../middleware/auth');
 const router          = express.Router();
+
+// -----------------------------------------------------------------------------
+// GET /api/reportes/ventas?desde=YYYY-MM-DD&hasta=YYYY-MM-DD
+//   Invoca sp_reporte_ventas_periodo() — FUNCTION RETURNS TABLE.
+// -----------------------------------------------------------------------------
+router.get('/ventas', async (req, res) => {
+  const desde = req.query.desde;
+  const hasta = req.query.hasta;
+  if (!desde || !hasta) {
+    return res.status(400).json({ error: 'Parametros "desde" y "hasta" son requeridos (YYYY-MM-DD).' });
+  }
+  try {
+    const rows = await sequelize.query(
+      `SELECT * FROM sp_reporte_ventas_periodo(:desde, :hasta)`,
+      {
+        replacements: { desde, hasta },
+        type: sequelize.QueryTypes.SELECT,
+      }
+    );
+    res.json(rows);
+  } catch (err) {
+    const msg = err.original ? err.original.message : err.message;
+    res.status(400).json({ error: msg });
+  }
+});
 
 // GET /api/reportes/ventas-por-mes — GROUP BY + SUM
 router.get('/ventas-por-mes', async (_req, res) => {
