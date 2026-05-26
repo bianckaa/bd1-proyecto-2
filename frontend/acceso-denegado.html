@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TiendaGT — Acceso denegado</title>
+  <link rel="stylesheet" href="css/styles.css" />
+  <style>
+    body { display: flex; align-items: center; justify-content: center; min-height: 100vh; background: #f5f6fa; }
+    .denied-card { background: #fff; padding: 48px 56px; border-radius: 14px; box-shadow: 0 8px 28px rgba(0,0,0,.08); text-align: center; max-width: 480px; }
+    .denied-icon { font-size: 64px; margin-bottom: 12px; }
+    .denied-card h1 { font-size: 1.6rem; margin: 0 0 8px; color: #d63031; }
+    .denied-card p  { color: #636e72; line-height: 1.5; margin: 6px 0; }
+    .denied-actions { margin-top: 24px; display: flex; gap: 10px; justify-content: center; }
+  </style>
+</head>
+<body>
+<div class="denied-card">
+  <div class="denied-icon">🚫</div>
+  <h1>403 — Acceso denegado</h1>
+  <p>Tu rol <strong id="rolActual">—</strong> no tiene permisos para acceder a esta sección.</p>
+  <p style="font-size:.85rem;">Si crees que esto es un error, contacta al administrador del sistema.</p>
+  <div class="denied-actions">
+    <a href="/dashboard.html" class="btn btn-primary">Volver al dashboard</a>
+    <button class="btn btn-secondary" id="btnLogout">Cerrar sesión</button>
+  </div>
+</div>
+<script src="js/auth.js"></script>
+<script>
+  (async () => {
+    const user = await Auth.me();
+    if (user) {
+      document.getElementById('rolActual').textContent = Auth.NOMBRE_ROL[user.rol] || user.rol;
+    } else {
+      window.location.href = '/index.html';
+    }
+  })();
+  document.getElementById('btnLogout').addEventListener('click', Auth.logout);
+</script>
+</body>
+</html>
