@@ -1,23 +1,27 @@
-version: '3.9'
-
 services:
   # ------------------------------------------------------------------
   # Base de datos PostgreSQL 15
+  # Los scripts en /docker-entrypoint-initdb.d se ejecutan UNA SOLA VEZ
+  # al inicializar el volumen, creando todas las tablas + seed.
   # ------------------------------------------------------------------
   db:
     image: postgres:15-alpine
     container_name: tienda_db
     restart: unless-stopped
+    env_file: .env
     environment:
-      POSTGRES_USER: proy2
-      POSTGRES_PASSWORD: secret
-      POSTGRES_DB: tienda_db
+      POSTGRES_USER:     ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB:       ${DB_NAME}
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./db/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
       - ./db/seed.sql:/docker-entrypoint-initdb.d/02_seed.sql:ro
+      - ./db/roles_and_permissions.sql:/docker-entrypoint-initdb.d/03_roles_and_permissions.sql:ro
+      - ./db/seed_users.sql:/docker-entrypoint-initdb.d/04_seed_users.sql:ro
+      - ./db/stored_procedures.sql:/docker-entrypoint-initdb.d/05_stored_procedures.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U proy2 -d tienda_db"]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -25,7 +29,7 @@ services:
       - tienda_net
 
   # ------------------------------------------------------------------
-  # Backend Node.js + Express
+  # Backend Node.js + Express + Sequelize
   # ------------------------------------------------------------------
   backend:
     build:
@@ -36,10 +40,10 @@ services:
     env_file: .env
     environment:
       DB_HOST: db
-      DB_PORT: 5432
-      DB_NAME: tienda_db
-      DB_USER: proy2
-      DB_PASSWORD: secret
+      DB_PORT: ${DB_PORT}
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
     ports:
       - "3000:3000"
     depends_on:
@@ -49,7 +53,7 @@ services:
       - tienda_net
 
   # ------------------------------------------------------------------
-  # Frontend nginx (HTML/CSS/JS estáticos + proxy /api/ → backend)
+  # Frontend nginx (HTML/CSS/JS estaticos + proxy /api/ -> backend)
   # ------------------------------------------------------------------
   frontend:
     build:
