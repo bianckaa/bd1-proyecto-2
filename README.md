@@ -107,7 +107,7 @@ Archivo: [`db/stored_procedures.sql`](db/stored_procedures.sql).
 
 | # | Nombre                          | Tipo       | Parámetro OUT     | Transacción explícita | Manejo de excepciones | Invocado desde                        |
 |---|---------------------------------|------------|-------------------|-----------------------|-----------------------|----------------------------------------|
-| 1 | `sp_registrar_venta`            | PROCEDURE  | `p_venta_id`      | Sí (BEGIN/COMMIT/ROLLBACK Sequelize + EXCEPTION PL/pgSQL) | Sí, `RAISE EXCEPTION` | `POST /api/ventas`, `POST /api/ventas/nueva` |
+| 1 | `sp_registrar_venta`            | PROCEDURE  | `p_venta_id`      | **Sí — COMMIT/ROLLBACK explícitos dentro del SP** (bloque anidado) | Sí, EXCEPTION + `RAISE` | `POST /api/ventas`, `POST /api/ventas/nueva` |
 | 2 | `sp_actualizar_stock`           | PROCEDURE  | `p_stock_nuevo`   | Sí                    | Sí                    | `POST /api/stock/movimiento`, `POST /api/productos/stock` |
 | 3 | `sp_reporte_ventas_periodo`     | FUNCTION   | (RETURNS TABLE)   | N/A (solo lectura)    | N/A                   | `GET /api/reportes/ventas?desde=&hasta=` |
 | 4 | `sp_crear_producto`             | PROCEDURE  | `p_producto_id`   | Sí                    | Sí                    | `POST /api/productos`, `POST /api/productos/nuevo` |
@@ -135,8 +135,9 @@ Tabla auxiliar: `log_stock(id, producto_id, operacion, cantidad, fecha, stock_re
 - Soporta transacciones explícitas con `sequelize.transaction()`, locks pesimistas (`lock: t.LOCK.UPDATE`) y raw queries con `sequelize.query()` — los tres se usan en este proyecto.
 - Permite mezclar ORM (operaciones CRUD limpias) con SQL crudo (subqueries complejas como `stock-bajo` y reportes con CTE/GROUP BY) sin fricción. Las 7 rutas refactorizadas con ORM coexisten con las 5 rutas que siguen usando `pg.Pool` directamente para SQL avanzado.
 
-### Patrón de invocación de SPs
-Se usa `sequelize.query('CALL sp_x(...)', { replacements, transaction })` envuelto en `sequelize.transaction()`. El `ROLLBACK` explícito está en el lado de Node, y el `RAISE EXCEPTION` en PL/pgSQL es lo que dispara el rollback. Esto satisface el criterio de "transacción explícita con ROLLBACK + manejo de excepciones" en ambos extremos del stack.
+### Patrón de invocación de SPs y transacciones
+- **`sp_registrar_venta`** gestiona su **propia transacción**: tiene `COMMIT` y `ROLLBACK` literales dentro del cuerpo del procedure. Para evitar la restricción de PostgreSQL *"COMMIT/ROLLBACK no pueden ejecutarse dentro de un bloque con cláusula EXCEPTION"*, se usa un **bloque anidado**: el bloque interno (con `EXCEPTION`) ejecuta la lógica y captura el error en una variable; el bloque externo (sin `EXCEPTION`) hace `ROLLBACK` si hubo error o `COMMIT` si todo salió bien. El backend lo invoca **sin** `sequelize.transaction()`, porque el SP es el dueño de la transacción.
+- **`sp_actualizar_stock`** y **`sp_crear_producto`** usan `EXCEPTION WHEN OTHERS THEN RAISE`; el backend los envuelve en `sequelize.transaction()` y ejecuta el `ROLLBACK` desde Node. Patrón válido y más simple cuando el SP no necesita controlar su propia transacción.
 
 ### Sesión persistida en memoria
 `express-session` con `MemoryStore` por defecto. Suficiente para el alcance académico; en producción se usaría `connect-pg-simple` para persistir sesiones en PostgreSQL.

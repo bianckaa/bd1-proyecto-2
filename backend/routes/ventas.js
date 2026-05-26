@@ -89,10 +89,11 @@ router.get('/:id', async (req, res) => {
 
 // -----------------------------------------------------------------------------
 // POST /api/ventas  (alias: /api/ventas/nueva)
-//   Invoca sp_registrar_venta() dentro de una transaccion explicita Sequelize.
-//   El SP retorna el ID via parametro INOUT y hace RAISE EXCEPTION ante
-//   errores (stock insuficiente, producto inexistente, etc.). Sequelize hace
-//   ROLLBACK automatico al recibir la excepcion.
+//   Invoca sp_registrar_venta(), que gestiona su PROPIA transaccion:
+//   hace COMMIT al exito y ROLLBACK (+ RAISE) ante cualquier error. Por eso
+//   el CALL NO se envuelve en sequelize.transaction(): de hacerlo, el COMMIT
+//   interno fallaria con "cannot commit while a transaction is active".
+//   El SP retorna el ID de la venta via parametro INOUT p_venta_id.
 // -----------------------------------------------------------------------------
 async function registrarVentaHandler(req, res) {
   const { cliente_id, empleado_id, productos } = req.body;
@@ -110,8 +111,8 @@ async function registrarVentaHandler(req, res) {
     cantidad:    Number(p.cantidad),
   }));
 
-  const t = await sequelize.transaction();
   try {
+    // Sin transaccion externa: el SP es el dueño del COMMIT/ROLLBACK.
     const result = await sequelize.query(
       `CALL sp_registrar_venta(:cliente_id, :empleado_id, CAST(:items AS JSONB), NULL)`,
       {
@@ -120,14 +121,11 @@ async function registrarVentaHandler(req, res) {
           empleado_id,
           items: JSON.stringify(items),
         },
-        transaction: t,
       }
     );
 
     // sequelize.query('CALL ...') retorna [[{p_x: val}], metadata]
     const ventaId = (result && result[0] && result[0][0]) ? result[0][0].p_venta_id : null;
-
-    await t.commit();
 
     return res.json({
       success:  true,
@@ -135,9 +133,9 @@ async function registrarVentaHandler(req, res) {
       mensaje:  'Venta registrada correctamente (via sp_registrar_venta).',
     });
   } catch (error) {
-    await t.rollback();
+    // El SP ya ejecuto ROLLBACK internamente; aqui solo se propaga el mensaje.
     const msg = error.original ? error.original.message : error.message;
-    console.error('ROLLBACK en sp_registrar_venta:', msg);
+    console.error('sp_registrar_venta hizo ROLLBACK:', msg);
     return res.status(400).json({ error: msg, rollback: true });
   }
 }

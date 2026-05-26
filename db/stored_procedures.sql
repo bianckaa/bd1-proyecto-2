@@ -10,12 +10,12 @@
 --    SP 5: sp_dashboard_resumen     (FUNCTION, RETURNS TABLE)
 --
 --  Nota de implementacion: en PostgreSQL los PROCEDURES pueden tener parametros
---  INOUT (equivalente a OUT). El manejo de transacciones es:
---    - El backend (Node + Sequelize) abre BEGIN/COMMIT explicito alrededor del
---      CALL. Si el procedure hace RAISE EXCEPTION, la transaccion se aborta
---      y el backend ejecuta ROLLBACK (ver routes/ventas.js, productos.js).
---    - Los bloques EXCEPTION dentro del procedure son la forma explicita
---      de PL/pgSQL de declarar el manejo de errores y abortar el bloque.
+--  INOUT (equivalente a OUT) y control de transacciones (COMMIT/ROLLBACK).
+--    - sp_registrar_venta gestiona su PROPIA transaccion: hace COMMIT al exito
+--      y ROLLBACK ante error (ver patron de bloque anidado mas abajo). El
+--      backend lo invoca SIN envolverlo en una transaccion de Sequelize.
+--    - sp_actualizar_stock y sp_crear_producto usan bloque EXCEPTION + RAISE;
+--      el backend los envuelve en sequelize.transaction() y hace el ROLLBACK.
 -- ============================================================================
 
 -- ----------------------------------------------------------------------------
@@ -69,64 +69,88 @@ DECLARE
     v_nombre      VARCHAR(150);
     v_subtotal    NUMERIC(12,2);
     v_total       NUMERIC(12,2) := 0;
+    v_error       TEXT          := NULL;
 BEGIN
-    -- Validacion de parametros
-    IF p_cliente_id IS NULL OR p_empleado_id IS NULL THEN
-        RAISE EXCEPTION 'sp_registrar_venta: cliente y empleado son obligatorios.';
+    -- ========================================================================
+    -- TRANSACCION EXPLICITA con COMMIT / ROLLBACK gestionados por el propio SP.
+    --
+    --   El bloque interno (que SI tiene EXCEPTION) ejecuta toda la operacion y
+    --   captura cualquier error en v_error. El bloque externo decide:
+    --       - si hubo error  -> ROLLBACK  (deshace cabecera + detalles + stock)
+    --       - si todo bien    -> COMMIT
+    --
+    --   Nota PostgreSQL: COMMIT/ROLLBACK no pueden ejecutarse dentro de un
+    --   bloque que tenga clausula EXCEPTION (eso abre una subtransaccion). Por
+    --   eso el control transaccional vive en el bloque externo, sin EXCEPTION.
+    --   Para que el SP controle la transaccion, el backend invoca el CALL SIN
+    --   envolverlo en una transaccion de Sequelize.
+    -- ========================================================================
+    BEGIN
+        -- Validacion de parametros
+        IF p_cliente_id IS NULL OR p_empleado_id IS NULL THEN
+            RAISE EXCEPTION 'cliente y empleado son obligatorios.';
+        END IF;
+        IF p_items IS NULL OR jsonb_array_length(p_items) = 0 THEN
+            RAISE EXCEPTION 'la lista de productos esta vacia.';
+        END IF;
+
+        -- Inserta cabecera con total preliminar = 0
+        INSERT INTO ventas (cliente_id, empleado_id, total, estado)
+        VALUES (p_cliente_id, p_empleado_id, 0, 'completada')
+        RETURNING id INTO p_venta_id;
+
+        -- Procesa cada item
+        FOR v_item IN SELECT * FROM jsonb_array_elements(p_items) LOOP
+            v_producto_id := (v_item->>'producto_id')::INTEGER;
+            v_cantidad    := (v_item->>'cantidad')::INTEGER;
+
+            IF v_cantidad IS NULL OR v_cantidad <= 0 THEN
+                RAISE EXCEPTION 'cantidad invalida para producto %.', v_producto_id;
+            END IF;
+
+            -- Lock pesimista sobre la fila del producto
+            SELECT stock, precio, nombre
+              INTO v_stock, v_precio, v_nombre
+              FROM productos
+             WHERE id = v_producto_id
+               FOR UPDATE;
+
+            IF NOT FOUND THEN
+                RAISE EXCEPTION 'Producto con id % no existe.', v_producto_id;
+            END IF;
+
+            IF v_stock < v_cantidad THEN
+                RAISE EXCEPTION 'Stock insuficiente para "%": disponible %, solicitado %.',
+                                v_nombre, v_stock, v_cantidad;
+            END IF;
+
+            v_subtotal := v_cantidad * v_precio;
+            v_total    := v_total + v_subtotal;
+
+            INSERT INTO detalle_venta (venta_id, producto_id, cantidad, precio_unitario, subtotal)
+            VALUES (p_venta_id, v_producto_id, v_cantidad, v_precio, v_subtotal);
+
+            UPDATE productos
+               SET stock = stock - v_cantidad
+             WHERE id = v_producto_id;
+        END LOOP;
+
+        -- Actualiza el total final calculado desde detalle_venta
+        UPDATE ventas SET total = v_total WHERE id = p_venta_id;
+
+    EXCEPTION
+        WHEN OTHERS THEN
+            -- Captura el mensaje del error para manejarlo en el bloque externo
+            v_error := SQLERRM;
+    END;
+
+    -- Control transaccional explicito
+    IF v_error IS NOT NULL THEN
+        ROLLBACK;                       -- transaccion revertida ante el error
+        RAISE EXCEPTION 'sp_registrar_venta (ROLLBACK): %', v_error;
+    ELSE
+        COMMIT;                         -- transaccion confirmada
     END IF;
-    IF p_items IS NULL OR jsonb_array_length(p_items) = 0 THEN
-        RAISE EXCEPTION 'sp_registrar_venta: la lista de productos esta vacia.';
-    END IF;
-
-    -- Inserta cabecera con total preliminar = 0
-    INSERT INTO ventas (cliente_id, empleado_id, total, estado)
-    VALUES (p_cliente_id, p_empleado_id, 0, 'completada')
-    RETURNING id INTO p_venta_id;
-
-    -- Procesa cada item
-    FOR v_item IN SELECT * FROM jsonb_array_elements(p_items) LOOP
-        v_producto_id := (v_item->>'producto_id')::INTEGER;
-        v_cantidad    := (v_item->>'cantidad')::INTEGER;
-
-        IF v_cantidad IS NULL OR v_cantidad <= 0 THEN
-            RAISE EXCEPTION 'sp_registrar_venta: cantidad invalida para producto %.', v_producto_id;
-        END IF;
-
-        -- Lock pesimista sobre la fila del producto
-        SELECT stock, precio, nombre
-          INTO v_stock, v_precio, v_nombre
-          FROM productos
-         WHERE id = v_producto_id
-           FOR UPDATE;
-
-        IF NOT FOUND THEN
-            RAISE EXCEPTION 'Producto con id % no existe.', v_producto_id;
-        END IF;
-
-        IF v_stock < v_cantidad THEN
-            RAISE EXCEPTION 'Stock insuficiente para "%": disponible %, solicitado %.',
-                            v_nombre, v_stock, v_cantidad;
-        END IF;
-
-        v_subtotal := v_cantidad * v_precio;
-        v_total    := v_total + v_subtotal;
-
-        INSERT INTO detalle_venta (venta_id, producto_id, cantidad, precio_unitario, subtotal)
-        VALUES (p_venta_id, v_producto_id, v_cantidad, v_precio, v_subtotal);
-
-        UPDATE productos
-           SET stock = stock - v_cantidad
-         WHERE id = v_producto_id;
-    END LOOP;
-
-    -- Actualiza el total final calculado desde detalle_venta
-    UPDATE ventas SET total = v_total WHERE id = p_venta_id;
-
-EXCEPTION
-    WHEN OTHERS THEN
-        -- Re-lanza la excepcion: PL/pgSQL revierte automaticamente todo el
-        -- bloque y el caller (Node) ejecuta ROLLBACK en la transaccion externa.
-        RAISE;
 END;
 $$;
 
