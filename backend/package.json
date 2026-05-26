@@ -1,7 +1,7 @@
 {
   "name": "tienda-backend",
   "version": "1.0.0",
-  "description": "Backend para sistema de inventario y ventas - Proyecto 2 BD1 UVG",
+  "description": "Backend para sistema de inventario y ventas - Proyecto 3 BD1 UVG",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
@@ -13,7 +13,9 @@
     "express": "^4.18.2",
     "express-session": "^1.17.3",
     "json2csv": "^6.0.0-alpha.2",
-    "pg": "^8.11.0"
+    "pg": "^8.11.0",
+    "pg-hstore": "^2.3.4",
+    "sequelize": "^6.37.3"
   },
   "devDependencies": {
     "nodemon": "^3.0.0"
