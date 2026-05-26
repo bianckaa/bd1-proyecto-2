@@ -175,32 +175,9 @@ INSERT INTO empleados (nombre, cargo, email, telefono, fecha_contratacion) VALUE
 -- usuarios (25 -- uno por empleado activo)
 -- Nota: el password_hash es un placeholder bcrypt (no es la contrasenia real)
 -- ----------------------------------------------------------------------------
-INSERT INTO usuarios (email, password_hash, empleado_id, rol) VALUES
- ('jlrodriguez@tienda.gt',  '$2b$10$abcdefghijklmnopqrstuv1', 1,  'admin'),
- ('mecastillo@tienda.gt',   '$2b$10$abcdefghijklmnopqrstuv2', 2,  'supervisor'),
- ('crmejia@tienda.gt',      '$2b$10$abcdefghijklmnopqrstuv3', 3,  'cajero'),
- ('spaguilar@tienda.gt',    '$2b$10$abcdefghijklmnopqrstuv4', 4,  'cajero'),
- ('hgsolis@tienda.gt',      '$2b$10$abcdefghijklmnopqrstuv5', 5,  'vendedor'),
- ('alpineda@tienda.gt',     '$2b$10$abcdefghijklmnopqrstuv6', 6,  'vendedor'),
- ('patzul@tienda.gt',       '$2b$10$abcdefghijklmnopqrstuv7', 7,  'vendedor'),
- ('blcu@tienda.gt',         '$2b$10$abcdefghijklmnopqrstuv8', 8,  'vendedor'),
- ('darreyes@tienda.gt',     '$2b$10$abcdefghijklmnopqrstuv9', 9,  'cajero'),
- ('kyhernandez@tienda.gt',  '$2b$10$abcdefghijklmnopqrstuvA', 10, 'cajero'),
- ('mecaal@tienda.gt',       '$2b$10$abcdefghijklmnopqrstuvB', 11, 'vendedor'),
- ('ligarcia@tienda.gt',     '$2b$10$abcdefghijklmnopqrstuvC', 12, 'supervisor'),
- ('rcvelasquez@tienda.gt',  '$2b$10$abcdefghijklmnopqrstuvD', 13, 'vendedor'),
- ('pelopez@tienda.gt',      '$2b$10$abcdefghijklmnopqrstuvE', 14, 'cajero'),
- ('egsolano@tienda.gt',     '$2b$10$abcdefghijklmnopqrstuvF', 15, 'vendedor'),
- ('acmejia@tienda.gt',      '$2b$10$abcdefghijklmnopqrstuvG', 16, 'vendedor'),
- ('mecastillo2@tienda.gt',  '$2b$10$abcdefghijklmnopqrstuvH', 17, 'cajero'),
- ('wmpop@tienda.gt',        '$2b$10$abcdefghijklmnopqrstuvI', 18, 'vendedor'),
- ('egchoc@tienda.gt',       '$2b$10$abcdefghijklmnopqrstuvJ', 19, 'vendedor'),
- ('vcsis@tienda.gt',        '$2b$10$abcdefghijklmnopqrstuvK', 20, 'cajero'),
- ('fegil@tienda.gt',        '$2b$10$abcdefghijklmnopqrstuvL', 21, 'vendedor'),
- ('yaovalle@tienda.gt',     '$2b$10$abcdefghijklmnopqrstuvM', 22, 'vendedor'),
- ('kamarroquin@tienda.gt',  '$2b$10$abcdefghijklmnopqrstuvN', 23, 'cajero'),
- ('mjramirez@tienda.gt',    '$2b$10$abcdefghijklmnopqrstuvO', 24, 'vendedor'),
- ('lpcastillo@tienda.gt',   '$2b$10$abcdefghijklmnopqrstuvP', 25, 'supervisor');
+-- NOTA Proyecto 3: los usuarios fueron movidos a db/seed_users.sql, que
+-- usa la nueva estructura (username + nombre_completo + roles rol_*).
+-- Aqui ya no se insertan datos en la tabla usuarios.
 
 
 -- ----------------------------------------------------------------------------

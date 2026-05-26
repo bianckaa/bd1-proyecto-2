@@ -224,18 +224,22 @@ CREATE TABLE detalle_venta (
 -- usuarios (autenticacion)
 -- ---------------------------------------------------------------------------
 CREATE TABLE usuarios (
-    id             SERIAL PRIMARY KEY,
-    email          VARCHAR(120) NOT NULL UNIQUE,
-    password_hash  VARCHAR(255) NOT NULL,
-    empleado_id    INTEGER      UNIQUE,
-    rol            VARCHAR(20)  NOT NULL DEFAULT 'vendedor',
+    id               SERIAL PRIMARY KEY,
+    username         VARCHAR(60)  NOT NULL UNIQUE,
+    email            VARCHAR(120) NOT NULL UNIQUE,
+    password_hash    VARCHAR(255) NOT NULL,
+    nombre_completo  VARCHAR(150),
+    empleado_id      INTEGER      UNIQUE,
+    rol              VARCHAR(30)  NOT NULL DEFAULT 'rol_vendedor',
     CONSTRAINT fk_usuario_empleado
         FOREIGN KEY (empleado_id) REFERENCES empleados(id)
         ON UPDATE CASCADE ON DELETE SET NULL,
     CONSTRAINT chk_usuario_rol
-        CHECK (rol IN ('admin','supervisor','vendedor','cajero')),
+        CHECK (rol IN ('rol_admin','rol_gerente','rol_vendedor','rol_bodeguero','rol_auditor')),
     CONSTRAINT chk_usuario_email CHECK (email LIKE '%@%.%')
 );
+
+CREATE INDEX idx_usuarios_username ON usuarios(username);
 
 
 -- =============================================================================
