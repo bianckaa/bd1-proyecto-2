@@ -14,9 +14,12 @@
   <nav>
     <a href="dashboard.html"  class="active"><span class="nav-icon"></span> Dashboard</a>
     <a href="productos.html"><span class="nav-icon"></span> Inventario</a>
+    <a href="stock.html">    <span class="nav-icon"></span> Stock</a>
     <a href="ventas.html">   <span class="nav-icon"></span> Ventas</a>
     <a href="clientes.html"> <span class="nav-icon"></span> Clientes</a>
+    <a href="empleados.html"><span class="nav-icon"></span> Empleados</a>
     <a href="reportes.html"> <span class="nav-icon"></span> Reportes</a>
+    <a href="usuarios.html"> <span class="nav-icon"></span> Usuarios</a>
   </nav>
 </aside>
 
@@ -46,14 +49,21 @@
         <div class="stat-icon icon-purple">👥</div>
         <div>
           <div class="stat-value" id="totalClientes">—</div>
-          <div class="stat-label">Clientes registrados</div>
+          <div class="stat-label">Clientes activos</div>
         </div>
       </a>
       <a href="ventas.html" class="stat-card">
         <div class="stat-icon icon-green">🧾</div>
         <div>
           <div class="stat-value" id="totalVentas">—</div>
-          <div class="stat-label">Ventas registradas</div>
+          <div class="stat-label">Ventas hoy</div>
+        </div>
+      </a>
+      <a href="ventas.html" class="stat-card">
+        <div class="stat-icon icon-green">💰</div>
+        <div>
+          <div class="stat-value" id="ingresosHoy">—</div>
+          <div class="stat-label">Ingresos hoy (Q)</div>
         </div>
       </a>
       <a href="reportes.html" class="stat-card">
@@ -103,8 +113,8 @@
 <!-- Toast container -->
 <div id="toast-container"></div>
 
+<script src="js/auth.js"></script>
 <script>
-  // ---- Funciones utilitarias ----
   function showToast(msg, type = 'success') {
     const c = document.getElementById('toast-container');
     const t = document.createElement('div');
@@ -114,42 +124,31 @@
     setTimeout(() => t.remove(), 4000);
   }
 
-  // ---- Verificar sesion ----
-  async function checkAuth() {
-    const res = await fetch('/api/auth/me');
-    if (!res.ok) { window.location.href = '/index.html'; return null; }
-    return res.json();
-  }
-
-  // ---- Cargar datos del dashboard ----
-  async function loadStats() {
+  // Carga defensiva: si una ruta esta vetada para el rol (403), no rompe la UI
+  async function safeFetch(url) {
     try {
-      const [prods, clientes, ventas, bajo] = await Promise.all([
-        fetch('/api/productos').then(r => r.json()),
-        fetch('/api/clientes').then(r => r.json()),
-        fetch('/api/ventas').then(r => r.json()),
-        fetch('/api/productos/stock-bajo').then(r => r.json()),
-      ]);
-      document.getElementById('totalProductos').textContent = Array.isArray(prods)   ? prods.length   : '—';
-      document.getElementById('totalClientes').textContent  = Array.isArray(clientes) ? clientes.length: '—';
-      document.getElementById('totalVentas').textContent    = Array.isArray(ventas)   ? ventas.length  : '—';
-      document.getElementById('stockBajo').textContent      = Array.isArray(bajo)     ? bajo.length    : '—';
-    } catch(e) { console.error(e); }
+      const r = await fetch(url);
+      if (!r.ok) return null;
+      return await r.json();
+    } catch (_) { return null; }
   }
 
-  // ---- Logout ----
-  document.getElementById('btnLogout').addEventListener('click', async () => {
-    await fetch('/api/auth/logout', { method: 'POST' });
-    window.location.href = '/index.html';
-  });
+  async function loadStats(_user) {
+    // Usa sp_dashboard_resumen() via /api/dashboard/resumen (un solo round-trip)
+    const setText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val ?? '—'; };
+    const d = await safeFetch('/api/dashboard/resumen');
+    if (!d) return;
+    setText('totalProductos', d.total_productos);
+    setText('totalClientes',  d.clientes_activos);
+    setText('totalVentas',    d.ventas_hoy);
+    setText('ingresosHoy',    d.ingresos_hoy != null ? Number(d.ingresos_hoy).toFixed(2) : '—');
+    setText('stockBajo',      d.productos_bajo_stock);
+  }
 
-  // ---- Inicializar ----
   (async () => {
-    const user = await checkAuth();
+    const user = await Auth.bootstrap('dashboard.html');
     if (!user) return;
-    document.getElementById('userEmail').textContent  = user.email;
-    document.getElementById('userAvatar').textContent = (user.nombre || user.email).charAt(0).toUpperCase();
-    await loadStats();
+    await loadStats(user);
   })();
 </script>
 </body>
